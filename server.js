@@ -21,6 +21,8 @@ const CLIENT_AUTH_KEY = process.env.CLIENT_AUTH_KEY;
 const ENABLE_THINKING_MODE = process.env.ENABLE_THINKING_MODE === 'true';
 const SKIP_VALIDATION = process.env.SKIP_VALIDATION === 'true';
 const DISCORD_WEBHOOK_URL = process.env.DISCORD_WEBHOOK_URL;
+const TAVILY_API_KEY = process.env.TAVILY_API_KEY;
+const SEARCH_TRIGGER = process.env.SEARCH_TRIGGER || '/search';
 
 // DEBUG_MODE=true enables verbose logging: the reasoning payload sent on
 // each fallback attempt, plus the full request body and upstream error
@@ -299,6 +301,86 @@ async function callWithFallback(baseRequest, models, enableThinking, clientReaso
   throw lastError || new Error('All models failed');
 }
 
+// ─── Helper: Web Search (/search command) ─────────────────────────────────
+
+function escapeRegExp(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+async function performWebSearch(query) {
+  if (!TAVILY_API_KEY) {
+    console.warn('[SEARCH] TAVILY_API_KEY not set; skipping web search.');
+    return null;
+  }
+
+  try {
+    const response = await axios.post(
+      'https://api.tavily.com/search',
+      {
+        api_key: TAVILY_API_KEY,
+        query,
+        search_depth: 'basic',
+        max_results: 5
+      },
+      { timeout: 15000 }
+    );
+
+    const results = response.data?.results || [];
+    if (results.length === 0) return null;
+
+    return results
+      .map((r, i) => `[${i + 1}] ${r.title} (${r.url}):\n${r.content}`)
+      .join('\n\n');
+  } catch (err) {
+    console.warn('[SEARCH] Web search failed:', err.response?.data?.error || err.message);
+    return null;
+  }
+}
+
+async function applySearchCommand(messages) {
+  if (!Array.isArray(messages) || messages.length === 0) return messages;
+
+  // Clone array so we don't mutate req.body unexpectedly
+  const cloned = messages.map(m => ({ ...m }));
+  const lastUserIdx = cloned.map(m => m.role).lastIndexOf('user');
+  if (lastUserIdx === -1) return cloned;
+
+  const targetMsg = cloned[lastUserIdx];
+  let rawText = '';
+
+  if (typeof targetMsg.content === 'string') {
+    rawText = targetMsg.content;
+  } else if (Array.isArray(targetMsg.content)) {
+    const textPart = targetMsg.content.find(p => p.type === 'text');
+    if (textPart) rawText = textPart.text;
+  }
+
+  const triggerRegex = new RegExp(`^${escapeRegExp(SEARCH_TRIGGER)}(?:\\s+|$)`, 'i');
+  const trimmed = rawText.trim();
+
+  if (!triggerRegex.test(trimmed)) return cloned;
+
+  const query = trimmed.replace(triggerRegex, '').trim();
+  if (!query) return cloned;
+
+  console.log(`[SEARCH] Triggered for query: "${query}"`);
+  const searchResults = await performWebSearch(query);
+
+  const augmentedText = searchResults
+    ? `${query}\n\n[Web Search Results for "${query}" — Date: ${new Date().toDateString()}]:\n${searchResults}\n\nUse the web search results above to help answer the user's request accurately. Cite sources when relevant.`
+    : query;
+
+  if (typeof targetMsg.content === 'string') {
+    targetMsg.content = augmentedText;
+  } else if (Array.isArray(targetMsg.content)) {
+    targetMsg.content = targetMsg.content.map(p =>
+      p.type === 'text' ? { ...p, text: augmentedText } : p
+    );
+  }
+
+  return cloned;
+}
+
 // ─── Routes ────────────────────────────────────────────────────────────────
 
 // Without this route, visiting the base URL in a browser hits the auth
@@ -433,6 +515,10 @@ app.post('/v1/chat/completions', async (req, res) => {
     // per-model shape by getReasoningPayload() — forwarding the raw value too
     // would leak a redundant/conflicting field alongside the translated one.
     const { model: _droppedModel, reasoning_effort: _droppedReasoningEffort, ...forwardedFields } = req.body;
+    
+    if (forwardedFields.messages) {
+      forwardedFields.messages = await applySearchCommand(forwardedFields.messages);
+    }
 
     const baseRequest = {
       ...forwardedFields,
