@@ -355,7 +355,7 @@ async function applySearchCommand(messages) {
     if (textPart) rawText = textPart.text;
   }
 
-  const triggerRegex = new RegExp(`^${escapeRegExp(SEARCH_TRIGGER)}(?:\\s+|$)`, 'i');
+  const triggerRegex = new RegExp(`^(?:[^:\\n]{1,32}:\\s*)?${escapeRegExp(SEARCH_TRIGGER)}(?:\\s+|$)`, 'i');
   const trimmed = rawText.trim();
 
   if (!triggerRegex.test(trimmed)) return cloned;
