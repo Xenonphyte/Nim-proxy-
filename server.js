@@ -29,7 +29,7 @@ const SEARCH_TRIGGER = process.env.SEARCH_TRIGGER || '/search';
 // response whenever an attempt fails.
 const DEBUG_MODE = process.env.DEBUG_MODE === 'true';
 
-const MAX_TOKENS_LIMIT = 500000;
+const MAX_TOKENS_LIMIT = 200000;
 
 // Time-to-first-byte ceiling for a model attempt before it's treated as
 // failed and the fallback chain moves to the next model. Reasoning models
