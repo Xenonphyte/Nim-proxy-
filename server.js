@@ -70,7 +70,7 @@ const MODEL_MAPPING = {
   'muse': 'meta/muse-glimmer-30b',
   's5': 'stepfun-ai/step-5-preview',
   'glm-f': 'z-ai/glm-5.3-flash',
-  'ink': 'poolside/laguna-xs-2.1',
+  'ink': 'thinkingmachines/inkling-2-small',
   'kimi': 'moonshotai/kimi-k3.1-pro',
 };
 
