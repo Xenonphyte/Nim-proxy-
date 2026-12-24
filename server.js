@@ -71,6 +71,7 @@ const MODEL_MAPPING = {
   's5': 'stepfun-ai/step-5-preview',
   'glm-f': 'z-ai/glm-5.3-flash',
   'ink': 'thinkingmachines/inkling-2-small',
+  'qwen': 'qwen/qwen4-35b-a3b',
   'kimi': 'moonshotai/kimi-k3.1-pro',
 };
 
